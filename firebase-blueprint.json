@@ -1,0 +1,322 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private earner profile, balance totals, daily streak state, and referral identifier.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 160
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "pointsBalance": {
+          "type": "integer",
+          "description": "Current spendable/withdrawable points balance (1000 points = $1.00 USD)."
+        },
+        "totalEarnedPoints": {
+          "type": "integer",
+          "description": "Cumulative lifetime points earned."
+        },
+        "totalAdsWatched": {
+          "type": "integer",
+          "description": "Total completed ad views and sponsored tasks."
+        },
+        "streakDays": {
+          "type": "integer",
+          "description": "Consecutive daily check-in bonus streak."
+        },
+        "lastDailyClaimDate": {
+          "type": "string",
+          "maxLength": 16,
+          "pattern": "^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$"
+        },
+        "referralCode": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^[A-Z0-9\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "email",
+        "photoURL",
+        "pointsBalance",
+        "totalEarnedPoints",
+        "totalAdsWatched",
+        "streakDays",
+        "lastDailyClaimDate",
+        "referralCode",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Immutable ledger entry for every ad reward, daily bonus, offer payout, or withdrawal debit.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "type": {
+          "type": "string",
+          "enum": ["ad_video", "ad_banner", "offer", "daily_bonus", "referral", "withdrawal"]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "points": {
+          "type": "integer"
+        },
+        "amountUsd": {
+          "type": "number"
+        },
+        "campaignId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "type",
+        "title",
+        "points",
+        "amountUsd",
+        "campaignId",
+        "createdAt"
+      ]
+    },
+    "AdCompletion": {
+      "title": "AdCompletion",
+      "description": "Daily completion marker preventing duplicate reward claims for the same ad slot.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "campaignId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dateKey": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "rewardPoints": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "campaignId",
+        "dateKey",
+        "rewardPoints",
+        "createdAt"
+      ]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "User payout request tied atomically to a points balance debit.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "method": {
+          "type": "string",
+          "enum": ["paypal", "vodafone_cash", "bank_transfer", "usdt_trc20"]
+        },
+        "accountDetails": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 160
+        },
+        "points": {
+          "type": "integer"
+        },
+        "amountUsd": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["pending", "processing", "completed", "rejected"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "method",
+        "accountDetails",
+        "points",
+        "amountUsd",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdvertiserCampaign": {
+      "title": "AdvertiserCampaign",
+      "description": "Self-serve advertising campaign draft submitted by a user wanting to advertise their product or link.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "brandName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "headline": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 120
+        },
+        "targetUrl": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 300
+        },
+        "format": {
+          "type": "string",
+          "enum": ["video_15s", "video_30s", "banner_visit", "survey_offer"]
+        },
+        "budgetUsd": {
+          "type": "number"
+        },
+        "estimatedViews": {
+          "type": "integer"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["under_review", "active", "paused"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "brandName",
+        "headline",
+        "targetUrl",
+        "format",
+        "budgetUsd",
+        "estimatedViews",
+        "status",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private profile and earnings balance document owned exclusively by userId."
+    },
+    "/users/{userId}/transactions/{txId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Immutable earnings and debit history scoped to userId."
+    },
+    "/users/{userId}/completions/{completionId}": {
+      "schema": { "$ref": "#/entities/AdCompletion" },
+      "description": "Daily completed ad slot records preventing duplicate same-day claims."
+    },
+    "/users/{userId}/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequest" },
+      "description": "Withdrawal requests created atomically alongside balance deductions."
+    },
+    "/users/{userId}/advertiser_campaigns/{campaignId}": {
+      "schema": { "$ref": "#/entities/AdvertiserCampaign" },
+      "description": "Ad campaign orders submitted by the user to promote their brand."
+    }
+  }
+}

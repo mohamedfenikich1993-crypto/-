@@ -1,0 +1,381 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net — default deny all reads and writes
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------
+    // Global Hardened Primitives
+    // ------------------------------------------------------------------
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidDateKey(val) {
+      return val is string && val.size() <= 16 && val.matches('^(|[0-9]{4}-[0-9]{2}-[0-9]{2})$');
+    }
+
+    function isNonEmptyDateKey(val) {
+      return val is string && val.size() == 10 && val.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
+    }
+
+    function isValidReferralCode(val) {
+      return val is string && val.size() >= 4 && val.size() <= 24 && val.matches('^[A-Z0-9\\-]+$');
+    }
+
+    function parentUserExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // ------------------------------------------------------------------
+    // Validation Blueprints (called on both create and update)
+    // ------------------------------------------------------------------
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'pointsBalance',
+          'totalEarnedPoints',
+          'totalAdsWatched',
+          'streakDays',
+          'lastDailyClaimDate',
+          'referralCode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'photoURL',
+          'pointsBalance',
+          'totalEarnedPoints',
+          'totalAdsWatched',
+          'streakDays',
+          'lastDailyClaimDate',
+          'referralCode',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == userId && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.photoURL is string && data.photoURL.size() <= 500
+        && data.pointsBalance is int && data.pointsBalance >= 0 && data.pointsBalance <= 100000000
+        && data.totalEarnedPoints is int && data.totalEarnedPoints >= 0 && data.totalEarnedPoints <= 100000000
+        && data.totalAdsWatched is int && data.totalAdsWatched >= 0 && data.totalAdsWatched <= 10000000
+        && data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 3650
+        && isValidDateKey(data.lastDailyClaimDate)
+        && isValidReferralCode(data.referralCode)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, userId, txId) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'type',
+          'title',
+          'points',
+          'amountUsd',
+          'campaignId',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'userId',
+          'type',
+          'title',
+          'points',
+          'amountUsd',
+          'campaignId',
+          'createdAt'
+        ])
+        && data.id is string && isValidId(data.id) && data.id == txId
+        && data.userId is string && isValidId(data.userId) && data.userId == userId && data.userId == request.auth.uid
+        && data.type is string && data.type in ['ad_video', 'ad_banner', 'offer', 'daily_bonus', 'referral', 'withdrawal']
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.points is int && data.points >= -10000000 && data.points <= 10000 && data.points != 0
+        && data.amountUsd is number && data.amountUsd >= -10000 && data.amountUsd <= 100
+        && (data.amountUsd * 1000 - data.points) <= 1 && (data.points - data.amountUsd * 1000) <= 1
+        && data.campaignId is string && data.campaignId.size() <= 64
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAdCompletion(data, userId, completionId) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'campaignId',
+          'dateKey',
+          'rewardPoints',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'userId',
+          'campaignId',
+          'dateKey',
+          'rewardPoints',
+          'createdAt'
+        ])
+        && data.id is string && isValidId(data.id) && data.id == completionId
+        && data.userId is string && isValidId(data.userId) && data.userId == userId && data.userId == request.auth.uid
+        && data.campaignId is string && data.campaignId.size() >= 1 && data.campaignId.size() <= 64 && data.campaignId.matches('^[a-zA-Z0-9_\\-]+$')
+        && isNonEmptyDateKey(data.dateKey)
+        && data.rewardPoints is int && data.rewardPoints >= 1 && data.rewardPoints <= 500
+        && data.createdAt is timestamp;
+    }
+
+    function isValidWithdrawalRequest(data, userId, withdrawalId) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'method',
+          'accountDetails',
+          'points',
+          'amountUsd',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'userId',
+          'method',
+          'accountDetails',
+          'points',
+          'amountUsd',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id is string && isValidId(data.id) && data.id == withdrawalId
+        && data.userId is string && isValidId(data.userId) && data.userId == userId && data.userId == request.auth.uid
+        && data.method is string && data.method in ['paypal', 'vodafone_cash', 'bank_transfer', 'usdt_trc20']
+        && data.accountDetails is string && data.accountDetails.size() >= 4 && data.accountDetails.size() <= 160
+        && data.points is int && data.points >= 1000 && data.points <= 10000000
+        && data.amountUsd is number && data.amountUsd >= 1 && data.amountUsd <= 10000
+        && (data.amountUsd * 1000 - data.points) <= 1 && (data.points - data.amountUsd * 1000) <= 1
+        && data.status is string && data.status in ['pending', 'processing', 'completed', 'rejected']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAdvertiserCampaign(data, userId, campaignId) {
+      return data.keys().hasAll([
+          'id',
+          'userId',
+          'brandName',
+          'headline',
+          'targetUrl',
+          'format',
+          'budgetUsd',
+          'estimatedViews',
+          'status',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'userId',
+          'brandName',
+          'headline',
+          'targetUrl',
+          'format',
+          'budgetUsd',
+          'estimatedViews',
+          'status',
+          'createdAt'
+        ])
+        && data.id is string && isValidId(data.id) && data.id == campaignId
+        && data.userId is string && isValidId(data.userId) && data.userId == userId && data.userId == request.auth.uid
+        && data.brandName is string && data.brandName.size() >= 2 && data.brandName.size() <= 80
+        && data.headline is string && data.headline.size() >= 4 && data.headline.size() <= 120
+        && data.targetUrl is string && data.targetUrl.size() >= 8 && data.targetUrl.size() <= 300
+        && data.targetUrl.matches('^https://.*')
+        && data.format is string && data.format in ['video_15s', 'video_30s', 'banner_visit', 'survey_offer']
+        && data.budgetUsd is number && data.budgetUsd >= 10 && data.budgetUsd <= 50000
+        && data.estimatedViews is int && data.estimatedViews >= 100 && data.estimatedViews <= 50000000
+        && data.status is string && data.status in ['under_review', 'active', 'paused']
+        && data.createdAt is timestamp;
+    }
+
+    // ------------------------------------------------------------------
+    // Action Helpers for UserProfile Updates
+    // ------------------------------------------------------------------
+    function isEarnRewardAction() {
+      let delta = incoming().pointsBalance - existing().pointsBalance;
+      return incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'totalEarnedPoints', 'totalAdsWatched', 'updatedAt'])
+        && delta >= 1 && delta <= 500
+        && (incoming().totalEarnedPoints - existing().totalEarnedPoints) == delta
+        && incoming().totalAdsWatched >= existing().totalAdsWatched
+        && incoming().totalAdsWatched <= existing().totalAdsWatched + 1;
+    }
+
+    function isDailyBonusAction() {
+      let delta = incoming().pointsBalance - existing().pointsBalance;
+      return incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'totalEarnedPoints', 'streakDays', 'lastDailyClaimDate', 'updatedAt'])
+        && isNonEmptyDateKey(incoming().lastDailyClaimDate)
+        && incoming().lastDailyClaimDate != existing().lastDailyClaimDate
+        && delta >= 10 && delta <= 200
+        && (incoming().totalEarnedPoints - existing().totalEarnedPoints) == delta
+        && incoming().streakDays >= 1
+        && incoming().streakDays <= existing().streakDays + 1;
+    }
+
+    function isWithdrawalDebitAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['pointsBalance', 'updatedAt'])
+        && incoming().pointsBalance >= 0
+        && incoming().pointsBalance < existing().pointsBalance
+        && (existing().pointsBalance - incoming().pointsBalance) >= 1000;
+    }
+
+    function isUpdateProfileAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'updatedAt']);
+    }
+
+    // ------------------------------------------------------------------
+    // Collection Rules
+    // ------------------------------------------------------------------
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().email == request.auth.token.email
+        && incoming().pointsBalance == 0
+        && incoming().totalEarnedPoints == 0
+        && incoming().totalAdsWatched == 0
+        && incoming().streakDays == 0
+        && incoming().lastDailyClaimDate == ''
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerifiedUser()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().referralCode == existing().referralCode
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isEarnRewardAction()
+          || isDailyBonusAction()
+          || isWithdrawalDebitAction()
+          || isUpdateProfileAction()
+        );
+
+      allow delete: if false;
+
+      match /transactions/{txId} {
+        allow get: if isValidId(userId) && isValidId(txId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(txId)
+          && isOwner(userId)
+          && isValidTransaction(incoming(), userId, txId)
+          && incoming().createdAt == request.time
+          && parentUserExists(userId)
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.updatedAt == request.time;
+
+        allow update, delete: if false;
+      }
+
+      match /completions/{completionId} {
+        allow get: if isValidId(userId) && isValidId(completionId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(completionId)
+          && isOwner(userId)
+          && isValidAdCompletion(incoming(), userId, completionId)
+          && incoming().createdAt == request.time
+          && parentUserExists(userId)
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.updatedAt == request.time;
+
+        allow update, delete: if false;
+      }
+
+      match /withdrawals/{withdrawalId} {
+        allow get: if isValidId(userId) && isValidId(withdrawalId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(withdrawalId)
+          && isOwner(userId)
+          && isValidWithdrawalRequest(incoming(), userId, withdrawalId)
+          && incoming().status == 'pending'
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && parentUserExists(userId)
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.pointsBalance < get(/databases/$(database)/documents/users/$(userId)).data.pointsBalance
+          && (get(/databases/$(database)/documents/users/$(userId)).data.pointsBalance - getAfter(/databases/$(database)/documents/users/$(userId)).data.pointsBalance) == incoming().points
+          && getAfter(/databases/$(database)/documents/users/$(userId)).data.updatedAt == request.time;
+
+        allow update, delete: if false;
+      }
+
+      match /advertiser_campaigns/{campaignId} {
+        allow get: if isValidId(userId) && isValidId(campaignId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+
+        allow create: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(campaignId)
+          && isOwner(userId)
+          && isValidAdvertiserCampaign(incoming(), userId, campaignId)
+          && incoming().status == 'under_review'
+          && incoming().createdAt == request.time
+          && parentUserExists(userId);
+
+        allow update: if isVerifiedUser()
+          && isValidId(userId)
+          && isValidId(campaignId)
+          && isOwner(userId)
+          && isValidAdvertiserCampaign(incoming(), userId, campaignId)
+          && existing().status != 'under_review'
+          && incoming().diff(existing()).affectedKeys().hasOnly(['status'])
+          && incoming().status in ['active', 'paused']
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt;
+
+        allow delete: if isValidId(userId) && isValidId(campaignId) && isVerifiedUser() && isOwner(userId);
+      }
+    }
+  }
+}

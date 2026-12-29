@@ -1,0 +1,6 @@
+{
+  "name": "مكاسب — منصة الربح من الإعلانات",
+  "description": "منصة عربية متكاملة للربح من مشاهدة الإعلانات وإكمال المهام والعروض مع تتبّع فوري للأرصدة وسجل الأرباح وطلبات السحب.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
